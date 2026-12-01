@@ -36,16 +36,12 @@ export async function sendHrEmail(req: Request, settings: Settings, request: Fet
 
     const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([documentId,recipient,message])))
     const key = Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
-    const log = settings.url+'/rest/v1/hr_email_receipts'
+    const rpc = settings.url+'/rest/v1/rpc/'
     const serviceHeaders = {apikey:settings.service,Authorization:'Bearer '+settings.service,'Content-Type':'application/json'}
-    const reserve = await request(log+'?on_conflict=request_key',{method:'POST',
-      headers:{...serviceHeaders,Prefer:'resolution=ignore-duplicates,return=minimal'},
-      body:JSON.stringify({request_key:key,document_id:documentId,requested_by:userId,recipient})})
-    if (!reserve.ok) throw new Error('Receipt unavailable')
-    const receiptUrl = log+'?request_key=eq.'+key
-    const found = await request(receiptUrl+'&select=created_at,provider_id',{headers:serviceHeaders})
-    if (!found.ok) throw new Error('Receipt unavailable')
-    const [receipt] = await found.json()
+    const reserved = await request(rpc+'reserve_hr_email',{method:'POST',headers:serviceHeaders,
+      body:JSON.stringify({p_key:key,p_document:documentId,p_founder:userId,p_recipient:recipient})})
+    if (!reserved.ok) throw new Error('Receipt unavailable')
+    const [receipt] = await reserved.json()
     if (!receipt) throw new Error('Receipt unavailable')
     if (receipt.provider_id) return reply(200,{status:'accepted'})
     if (Date.now()-Date.parse(receipt.created_at)>23*3600000)
@@ -58,7 +54,7 @@ export async function sendHrEmail(req: Request, settings: Settings, request: Fet
     if (!result.ok) return reply(502,{error:'The sending service did not confirm acceptance. Check sender configuration and retry the same message.'})
     const sent = await result.json()
     if (!sent.id) throw new Error('Missing receipt')
-    const saved = await request(receiptUrl,{method:'PATCH',headers:serviceHeaders,body:JSON.stringify({provider_id:sent.id})})
+    const saved = await request(rpc+'accept_hr_email',{method:'POST',headers:serviceHeaders,body:JSON.stringify({p_key:key,p_provider_id:sent.id})})
     if (!saved.ok) throw new Error('Receipt unavailable')
     return reply(200,{status:'accepted'})
   } catch {

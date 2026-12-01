@@ -27,6 +27,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/hr-local"
           npx --no-install supabase init --workdir "$RUNNER_TEMP/hr-local"
+          sed -i '/^[[]auth.mfa.totp[]]/,/^[[]/ { s/^enroll_enabled = false/enroll_enabled = true/; s/^verify_enabled = false/verify_enabled = true/; }' "$RUNNER_TEMP/hr-local/supabase/config.toml"
           npx --no-install supabase start --workdir "$RUNNER_TEMP/hr-local" --exclude studio,logflare,vector,imgproxy,edge-runtime,realtime,supavisor
       - name: Verify customer sessions, MFA and founder-only records
         shell: bash

@@ -37,7 +37,6 @@ function mock({rows=[{title:'Offer letter',employee:'Example',kind:'offer',file_
   const sends=[], deliveries=new Map()
   let approved=null
   const request=async (url,options={})=>{
-    const method=options.method??'GET'
     if(url.endsWith('/auth/v1/user')) return Response.json({id})
     if(url.includes('/hr_documents?')) {
       assert.equal(options.headers.Authorization,'Bearer caller')
@@ -50,10 +49,10 @@ function mock({rows=[{title:'Offer letter',employee:'Example',kind:'offer',file_
       return Response.json({id:deliveries.get(key)})
     }
     assert.equal(options.headers.Authorization,'Bearer server')
-    if(method==='GET') return Response.json([{created_at:new Date(Date.now()-age).toISOString(),provider_id:approved}])
-    if(method==='PATCH') {
+    if(url.endsWith('/reserve_hr_email')) return Response.json([{created_at:new Date(Date.now()-age).toISOString(),provider_id:approved}])
+    if(url.endsWith('/accept_hr_email')) {
       if(failReceipt){failReceipt=false; return new Response(null,{status:500})}
-      approved=JSON.parse(options.body).provider_id
+      approved=JSON.parse(options.body).p_provider_id
     }
     return new Response(null,{status:204})
   }
