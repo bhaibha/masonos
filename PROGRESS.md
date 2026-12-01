@@ -5724,3 +5724,10 @@ account but has not linked it, and the client cannot fix it themselves).
 
 Still to do before the portal is real: **run `CLIENT_SECURITY_TEST.md`** against the live database.
 The guard is convenience; that document is the proof. §1i is the one that matters in three years.
+The guard is convenience; that document is the proof. §1i is the one that matters in three years.
+
+## Founder HR documents (branch)
+- Added Manage → HR documents with eleven folders, five generated document types, editable drafts, immutable issued copies, and PDF/JPEG/PNG filing.
+- Email review submits the saved PDF to Resend as info@yourmasons.in. Configure the sender domain and the server-only RESEND_API_KEY, then deploy the send-hr-email function before enabling real delivery.
+- Migration 088 adds the founder register and gates the curated customer project on completion of enrolled MFA. Existing Sites HR records are separate; this branch does not import them.
+- Verification commands and the disposable two-project login test are in the HR checks workflow. Apply 088 to a staging database at 087 before a user acceptance test. No production migration or real mail delivery is part of this branch.

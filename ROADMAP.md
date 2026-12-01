@@ -940,3 +940,6 @@ An internal-app client role: one project, curated read-only surface plus approve
 - [ ] CP3. Client screens: progress, photos, open book, documents, invoices, approvals, messages.
 - [ ] CP4. Team-side: publish a photo, tick client_visible on a document, record an invoice payment,
       reply in the thread, create/revoke a client account in Admin.
+
+- [x] Founder HR document register, branded letters and salary slips, signed uploads, and reviewed PDF email submission (migration 088, branch implementation).
+- [ ] Stage and accept the HR release, configure the verified sender and test delivery to an approved recipient.

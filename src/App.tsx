@@ -27,6 +27,7 @@ import Login from '@/pages/Login'
 import MfaChallenge from '@/pages/MfaChallenge'
 import Security from '@/pages/Security'
 import ProjectDetail from '@/pages/ProjectDetail'
+import HrDocuments from '@/pages/admin/hr/HrDocuments'
 import AdminClients from '@/pages/admin/AdminClients'
 import AdminLayout from '@/pages/admin/AdminLayout'
 import AdminProjects from '@/pages/admin/AdminProjects'
@@ -158,6 +159,7 @@ export default function App() {
                   <Route index element={<AdminProjects />} />
                   <Route path="team" element={<AdminTeam />} />
                   <Route path="clients" element={<AdminClients />} />
+                  <Route path="hr" element={<HrDocuments />} />
                 </Route>
               </Route>
 
