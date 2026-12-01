@@ -41,3 +41,7 @@ verify_jwt = false
 # the gateway check stays on.
 [functions.daily-task-push]
 verify_jwt = true
+
+# The handler verifies the bearer with Auth, then reads the attachment under caller RLS.
+[functions.send-hr-email]
+verify_jwt = false

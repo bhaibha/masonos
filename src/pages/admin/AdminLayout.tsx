@@ -9,6 +9,7 @@ const tabs = [
   // eventually mean sharing one role picker, and an outsider created as a `pm`
   // is the one mistake in this app that cannot be undone quietly.
   { to: '/admin/clients', label: 'Clients' },
+  { to: '/admin/hr', label: 'HR documents' },
 ]
 
 export default function AdminLayout() {
@@ -19,7 +20,7 @@ export default function AdminLayout() {
       {/* Same offset as the other four layouts — keeps the tab strip aligned. */}
       <div className="sticky top-[61px] z-30 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto max-w-2xl px-5 py-2">
-          <nav className="-mx-1 flex gap-1">
+          <nav className="-mx-1 flex gap-1 overflow-x-auto">
             {tabs.map((t) => (
               <NavLink
                 key={t.to}

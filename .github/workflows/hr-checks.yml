@@ -1,0 +1,38 @@
+name: HR documents and customer access
+on:
+  pull_request:
+    paths:
+      - 'src/pages/admin/**'
+      - 'src/App.tsx'
+      - 'supabase/migrations/**'
+      - 'supabase/functions/send-hr-email/**'
+      - 'tests/hr*'
+      - '.github/workflows/hr-checks.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/hr.test.mjs
+      - name: Start disposable local Supabase
+        run: |
+          mkdir -p "$RUNNER_TEMP/hr-local"
+          npx --no-install supabase init --workdir "$RUNNER_TEMP/hr-local"
+          npx --no-install supabase start --workdir "$RUNNER_TEMP/hr-local" --exclude studio,logflare,vector,imgproxy,edge-runtime,realtime,supavisor
+      - name: Verify customer sessions, MFA and founder-only records
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --no-install supabase status --workdir "$RUNNER_TEMP/hr-local" -o env | sed -nE '/^(ANON_KEY|SERVICE_ROLE_KEY|DB_URL)=/p')"
+          export ANON_KEY SERVICE_ROLE_KEY
+          node tests/hr-local-schema.mjs | psql "$DB_URL" -X -q -v ON_ERROR_STOP=1
+          node tests/hr-auth.local.mjs
