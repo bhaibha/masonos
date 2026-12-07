@@ -129,7 +129,7 @@ export default function HrDocuments() {
         <button className={buttonClass} onClick={()=>{setMode('list');setStatus('')}}>Back to folders</button>
         {mode==='email' && mailRow ? <form className="grid gap-3" onSubmit={submitMail}>
           <h3 className="font-semibold">{review?'Review email':'Email PDF'}</h3>
-          <p>From info@yourmasons.in</p><p>Subject: {mailRow.title}</p>
+          <p>From info@hr.yourmasons.in</p><p>Replies go to info@yourmasons.in</p><p>Subject: {mailRow.title}</p>
           <div>Attachment: <button type="button" className="underline" onClick={()=>run(()=>downloadRecord(mailRow))}>{fileName(mailRow)}</button></div>
           <Field label="Recipient"><input type="email" required readOnly={review} maxLength={254} className={inputClass} value={recipient} onChange={e=>setRecipient(e.target.value)}/></Field>
           <Field label="Message"><textarea required readOnly={review} rows={6} maxLength={5000} className={inputClass} value={body} onChange={e=>setBody(e.target.value)}/></Field>

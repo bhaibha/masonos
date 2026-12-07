@@ -6,7 +6,8 @@ const cors = {
   'Access-Control-Allow-Methods':'POST, OPTIONS',
 }
 const reply = (status:number, body:object) => Response.json(body,{status,headers:{...cors,'Cache-Control':'no-store'}})
-const sender = 'info@yourmasons.in'
+const sender = 'info@hr.yourmasons.in'
+const replyTo = 'info@yourmasons.in'
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 
 export async function sendHrEmail(req: Request, settings: Settings, request: Fetch = fetch) {
@@ -50,7 +51,7 @@ export async function sendHrEmail(req: Request, settings: Settings, request: Fet
     const filename = (doc.kind==='upload'?subject:doc.employee+' - '+subject+'.pdf').replace(/[\x00-\x1f\\/]/g,'_')
     const result = await request('https://api.resend.com/emails',{method:'POST',
       headers:{Authorization:'Bearer '+settings.mailKey,'Content-Type':'application/json','Idempotency-Key':'hr/'+key},
-      body:JSON.stringify({from:sender,reply_to:sender,to:[recipient],subject,text:message,attachments:[{filename,content:doc.file_data}]})})
+      body:JSON.stringify({from:sender,reply_to:replyTo,to:[recipient],subject,text:message,attachments:[{filename,content:doc.file_data}]})})
     if (!result.ok) return reply(502,{error:'The sending service did not confirm acceptance. Check sender configuration and retry the same message.'})
     const sent = await result.json()
     if (!sent.id) throw new Error('Missing receipt')

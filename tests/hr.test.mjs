@@ -63,7 +63,9 @@ test('email uses immutable server PDF and a fixed sender; duplicate submissions 
   for(let i=0;i<2;i++) assert.equal((await sendHrEmail(req({from:'other@example.test',file_data:'ignored'}),settings,m.request)).status,200)
   assert.equal(m.sends.length,1)
   const mail=m.sends[0].mail
-  assert.equal(mail.from,'info@yourmasons.in');assert.equal(mail.attachments[0].content,'JVBERi0=')
+  assert.equal(mail.from,'info@hr.yourmasons.in')
+  assert.equal(mail.reply_to,'info@yourmasons.in')
+  assert.equal(mail.attachments[0].content,'JVBERi0=')
   assert.deepEqual(mail.to,['employee@example.test'])
 })
 test('unconfirmed receipt retries use the same provider key',async()=>{
