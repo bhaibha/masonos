@@ -17,6 +17,7 @@ export interface WorkForecast {
 }
 export interface WorkReport {
   activities: Record<string, WorkForecast>
+  history: { at: string; note: string; by: string | null; finish: string }[]
   approved: { at: string; note: string; dates: Record<string, WorkForecast> } | null
 }
 export async function fetchWorkReport(project: string): Promise<WorkReport> {
@@ -43,5 +44,12 @@ export async function approveForecast(project: string, report: WorkReport, note:
 }
 export async function assignWorkTrade(project: string, activity: string, trade: string) {
   const { error } = await supabase.rpc('assign_schedule_trade', { p_project: project, p_activity: activity, p_trade: trade })
+  if (error) throw error
+}
+
+export async function linkDailyInstruction(project: string, task: string, slotTask: string) {
+  const { error } = await supabase.rpc('link_daily_instruction', {
+    p_project: project, p_task: task, p_slot_task: slotTask,
+  })
   if (error) throw error
 }

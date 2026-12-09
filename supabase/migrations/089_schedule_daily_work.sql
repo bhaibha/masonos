@@ -117,7 +117,11 @@ begin
  f:=schedule_work.forecast(p_project);
  select jsonb_build_object('at',approved_at,'note',note,'dates',forecast) into latest
  from schedule_work.approvals where project=p_project order by id desc limit 1;
- return jsonb_build_object('activities',f,'approved',latest);
+ return jsonb_build_object('activities',f,'approved',latest,'history',coalesce((
+  select jsonb_agg(jsonb_build_object('at',h.approved_at,'note',h.note,'by',pr.full_name,
+    'finish',(select max(v->>'finish') from jsonb_each(h.forecast) as x(k,v))) order by h.id desc)
+  from schedule_work.approvals h left join public.profiles pr on pr.id=h.approved_by where h.project=p_project
+ ),'[]'::jsonb));
 end $$;
 
 create or replace function public.publish_schedule_work(p_project uuid) returns integer
@@ -234,6 +238,7 @@ begin
  if nullif(trim(p_note),'') is null then raise exception 'Enter an approval note.'; end if;
  f:=schedule_work.forecast(p_project);
  if f='{}' or f is distinct from p_expected then raise exception 'Schedule changed. Refresh and review the latest forecast.'; end if;
+ if f=(select forecast from schedule_work.approvals where project=p_project order by id desc limit 1) then return; end if;
  if exists(select 1 from schedule_work.packages where project=p_project) then
   insert into schedule_work.approvals(project,approved_by,note,forecast) values(p_project,auth.uid(),trim(p_note),f);
  else raise exception 'Publish the daily work first.'; end if;
@@ -291,6 +296,28 @@ begin
 end $$;
 revoke all on function public.assign_schedule_trade(uuid,uuid,text) from public,anon;
 grant execute on function public.assign_schedule_trade(uuid,uuid,text) to authenticated;
+
+-- Adopt an unreported instruction as one existing scheduled instalment.
+-- The scheduled target supplies the denominator and the duplicate placeholder is retired.
+create or replace function public.link_daily_instruction(p_project uuid,p_task uuid,p_slot_task uuid) returns void
+language plpgsql security definer set search_path='' as $$
+declare t public.tasks; slot_task public.tasks; e schedule_work.entries;
+begin
+ perform schedule_work.authorize(p_project);
+ perform pg_advisory_xact_lock(hashtextextended(p_project::text,89));
+ select * into strict t from public.tasks where id=p_task and project_id=p_project for update;
+ select * into strict slot_task from public.tasks where id=p_slot_task and project_id=p_project for update;
+ select * into strict e from schedule_work.entries where task=slot_task.id and root for update;
+ if t.activity_id is not null or t.rolled_from is not null or t.status<>'pending' or slot_task.status<>'pending'
+   or t.planned_date<>slot_task.planned_date or exists(select 1 from public.tasks where rolled_from in (p_task,p_slot_task))
+ then raise exception 'Choose an unreported task and available scheduled instruction on the same date.'; end if;
+ update public.tasks set activity_id=e.activity,target_qty=slot_task.target_qty,qty_unit=slot_task.qty_unit,
+   trade=coalesce(trade,slot_task.trade),updated_at=now() where id=t.id;
+ update schedule_work.entries set task=t.id where task=slot_task.id;
+ delete from public.tasks where id=slot_task.id;
+end $$;
+revoke all on function public.link_daily_instruction(uuid,uuid,uuid) from public,anon;
+grant execute on function public.link_daily_instruction(uuid,uuid,uuid) to authenticated;
 
 -- Editing an unstarted package rebuilds its daily quantities and dates atomically.
 -- A started package retains the original instructions and can be moved through the daily list.

@@ -16,7 +16,7 @@ import { ListSkeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { errText } from '@/lib/errText'
-import { moveDailyTask } from '@/lib/queries/scheduleWork'
+import { linkDailyInstruction, moveDailyTask } from '@/lib/queries/scheduleWork'
 import { fetchTasks, rolloverTasks, updateTaskStatus } from '@/lib/queries/tasks'
 import {
   canWriteTasks,
@@ -59,6 +59,7 @@ export default function TaskList() {
     void reload()
   }, [reload])
 
+  const availableSlots = (tasks ?? []).filter(t => t.activity_id && !t.rolled_from && !t.carried_to_date && t.status==='pending')
   const incomplete =
     tasks?.filter((t) => t.status !== 'done' && !t.carried_to_date).length ?? 0
 
@@ -116,6 +117,7 @@ export default function TaskList() {
             <RevealItem key={t.id}>
               <TaskCard
                 task={t}
+                availableSlots={availableSlots}
                 canWrite={canWrite}
                 role={role}
                 onChanged={reload}
@@ -161,11 +163,13 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
 
 function TaskCard({
   task,
+  availableSlots,
   canWrite,
   role,
   onChanged,
 }: {
   task: TaskRow
+  availableSlots: TaskRow[]
   canWrite: boolean
   role: UserRole | null
   onChanged: () => Promise<void>
@@ -296,6 +300,19 @@ function TaskCard({
         </div>
       )}
 
+      {canWrite && !task.activity_id && !task.rolled_from && !task.carried_to_date && task.status==='pending' && availableSlots.length>0 &&
+        <label className="mt-3 block text-sm">Use scheduled quantity and activity
+          <select className="block w-full" value="" disabled={busy} onChange={async e=>{
+            const selected=e.target.value
+            if (!selected) return
+            setBusy(true)
+            try { await linkDailyInstruction(task.project_id,task.id,selected); await onChanged() }
+            catch (err) { toast.error(errText(err)) } finally { setBusy(false) }
+          }}>
+            <option value="">Choose a scheduled instruction…</option>
+            {availableSlots.map(s=><option key={s.id} value={s.id}>{s.title} · {s.target_qty} {s.qty_unit}</option>)}
+          </select>
+        </label>}
       {task.carried_to_date && <p className="mt-2 text-sm">Carried to {formatDayLabel(task.carried_to_date)}</p>}
       {canWrite && !task.carried_to_date && task.status !== 'done' && mode==='idle' &&
         <Button variant="ghost" onClick={()=>setMode('move')}>Move remaining work</Button>}

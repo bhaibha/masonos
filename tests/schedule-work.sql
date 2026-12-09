@@ -4,7 +4,7 @@ select set_config('test.uid','00000000-0000-0000-0000-000000000010',true);
 insert into profiles values(auth.uid(),'Manager','pm');
 insert into projects values('00000000-0000-0000-0000-000000000001');
 do $$
-declare p uuid:='00000000-0000-0000-0000-000000000001'; a uuid; b uuid; c uuid; first_task uuid; child uuid; later uuid; report jsonb;
+declare p uuid:='00000000-0000-0000-0000-000000000001'; a uuid; b uuid; c uuid; first_task uuid; child uuid; later uuid; report jsonb; manual_task uuid;
 begin
  insert into schedule_activities(project_id,code,name,planned_start,planned_end,planned_qty,qty_unit)
  values(p,'A','Excavate','2027-01-01','2027-01-02',10,'m3') returning id into a;
@@ -17,6 +17,10 @@ begin
  assert (select count(*)=5 from tasks),'generated all five daily instructions';
  assert public.publish_schedule_work(p)=0,'repeat publication is idempotent';
  select id into strict first_task from tasks where activity_id=a and planned_date='2027-01-01';
+ insert into tasks(project_id,title,planned_date) values(p,'East wing excavation','2027-01-01') returning id into manual_task;
+ perform public.link_daily_instruction(p,manual_task,first_task);
+ first_task:=manual_task;
+ assert (select count(*)=5 from tasks),'manual instruction replaces one placeholder';
  update tasks set status='partial',done_qty=2 where id=first_task;
  assert (select pct_complete=20 from schedule_activities where id=a),'partial earned progress';
  perform public.assign_schedule_trade(p,a,'Earthworks');
@@ -53,6 +57,9 @@ begin
  report:=public.schedule_work_report(p)->'activities';
  perform public.approve_schedule_forecast(p,report,'Access road closure accepted');
  assert (select count(*)=2 from schedule_work.approvals where project=p),'two snapshots';
+ perform public.approve_schedule_forecast(p,report,'Access road closure accepted');
+ assert (select count(*)=2 from schedule_work.approvals where project=p),'duplicate approval ignored';
+ assert jsonb_array_length(public.schedule_work_report(p)->'history')=2,'approval history visible';
  assert public.rollover_tasks(p,'2027-01-06')=1,'bulk carry creates one remaining instruction';
  assert public.rollover_tasks(p,'2027-01-06')=0,'repeat bulk carry does not duplicate';
  begin

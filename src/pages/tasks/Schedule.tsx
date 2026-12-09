@@ -102,7 +102,7 @@ export default function Schedule() {
         setForecastError('')
       } catch (error) {
         setWork(null)
-        setForecastError(errText(error))
+        setForecastError(errText(error) || 'Could not load the daily forecast.')
       }
 
       const ids = rows.map((a) => a.id)
@@ -144,6 +144,10 @@ export default function Schedule() {
     })),
     [floats, work],
   )
+  const forecastActivities = useMemo(() => (acts ?? []).map(a => {
+    const f = work?.activities[a.id]
+    return f ? { ...a, planned_start: f.start, planned_end: f.finish } : a
+  }), [acts,work])
   const evmBy = useMemo(
     () => new Map(evm.map((e) => [e.activity_id, e])),
     [evm],
@@ -251,7 +255,7 @@ export default function Schedule() {
       }),
     }
 
-    const sheets: XlsxSheet[] = [schedule, ganttSheet(acts, floatBy, todayIst())]
+    const sheets: XlsxSheet[] = [schedule, ganttSheet(forecastActivities, floatBy, todayIst())]
 
     if (showEvm && summary) {
       sheets.push({
@@ -396,10 +400,7 @@ export default function Schedule() {
       {forecastError && <p role="alert">Daily forecast unavailable · {forecastError}</p>}
       {work && <ScheduleForecast key={projectId} report={work} project={projectId} manager={canEdit} reload={reload}/>}
       <Gantt
-        acts={acts.map(a => {
-          const f = work?.activities[a.id]
-          return f ? { ...a, planned_start: f.start, planned_end: f.finish } : a
-        })}
+        acts={forecastActivities}
         floatBy={floatBy}
         today={todayIst()}
         dataDate={showEvm ? dataDate : null}

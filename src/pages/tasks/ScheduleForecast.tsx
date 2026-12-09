@@ -56,7 +56,10 @@ export function ScheduleForecast({ report, project, manager, reload }: {
           : 'Review extra crew or split outstanding work with the site lead. Check predecessor handovers before overlapping trades.'}</p>}</td>
       </tr>)}</tbody></table></div>}
     {approvedFinish && forecast>approvedFinish && <p className="text-sm">Recover {difference(forecast,approvedFinish)} calendar day(s) on the critical path to meet the approved finish.</p>}
-    {report.approved && <p className="text-xs text-muted-foreground">Last approval · {report.approved.note} · {new Date(report.approved.at).toLocaleDateString('en-IN')}</p>}
+    {report.history.length>0 && <details><summary>Approval history ({report.history.length})</summary>
+      <ul className="space-y-1 p-2 text-sm">{report.history.map((h,i)=><li key={h.at+i}>
+        {new Date(h.at).toLocaleDateString('en-IN')} · {h.by || 'Project manager'} · {h.note} · Finish {h.finish}
+      </li>)}</ul></details>}
     {manager && report.approved && changed && <div className="flex flex-wrap gap-2"><input aria-label="Forecast approval note" className="rounded border px-2" value={note}
       placeholder="Reason for revision" onChange={e=>setNote(e.target.value)}/><Button disabled={working||!note.trim()}
         onClick={()=>void run(async()=>{await approveForecast(project,report,note);setNote('');return 'Revised forecast approved'})}>Approve revised dates</Button></div>}
