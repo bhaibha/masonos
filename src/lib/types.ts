@@ -1385,6 +1385,7 @@ export function canWriteTasks(role: UserRole | null): boolean {
 
 export interface TaskRow {
   activity_id?: string | null
+  available_schedule_slot?: boolean
   carried_to_date?: string | null
   id: string
   project_id: string

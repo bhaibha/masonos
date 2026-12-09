@@ -55,8 +55,18 @@ export async function fetchTasks(
     if (childError) throw childError
     for (const child of children ?? []) childDates.set(child.rolled_from as string,child.planned_date as string)
   }
+  const availableSlots = new Set<string>()
+  if (rows.some(r => r.activity_id && !r.rolled_from && r.status === 'pending') &&
+      rows.some(r => !r.activity_id && !r.rolled_from && r.status === 'pending')) {
+    const { data: slots, error: slotError } = await supabase.rpc('available_schedule_slots', {
+      p_project: projectId, p_date: date,
+    })
+    if (slotError) throw slotError
+    for (const id of slots ?? []) availableSlots.add(id)
+  }
   return rows.map((r) => ({
     ...r,
+    available_schedule_slot: availableSlots.has(r.id),
     carried_to_date: childDates.get(r.id) ?? null,
     rolled_from_date: r.rolled_from
       ? (parentDates.get(r.rolled_from) ?? null)

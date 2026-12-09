@@ -13,6 +13,8 @@ export interface WorkForecast {
   team: string | null
   reason: string | null
   local_delay: number
+  remaining_qty: number
+  unit: string
   float_days: number
 }
 export interface WorkReport {

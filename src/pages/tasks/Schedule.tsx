@@ -6,7 +6,7 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react'
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/EmptyState'
 import { FieldRow, Select, Textarea } from '@/components/Field'
@@ -92,15 +92,21 @@ export default function Schedule() {
   const [linking, setLinking] = useState(false)
   const [generating, setGenerating] = useState(false)
 
+  const requestSequence = useRef(0)
   const reload = useCallback(async () => {
+    const sequence = ++requestSequence.current
     if (!projectId) return
     try {
       const rows = await fetchActivities(projectId)
+      if (sequence !== requestSequence.current) return
       setActs(rows)
       try {
-        setWork(await fetchWorkReport(projectId))
+        const report = await fetchWorkReport(projectId)
+        if (sequence !== requestSequence.current) return
+        setWork(report)
         setForecastError('')
       } catch (error) {
+        if (sequence !== requestSequence.current) return
         setWork(null)
         setForecastError(errText(error) || 'Could not load the daily forecast.')
       }
@@ -112,6 +118,7 @@ export default function Schedule() {
           ? fetchActivityFloat(projectId).catch(() => [] as ActivityFloat[])
           : Promise.resolve([] as ActivityFloat[]),
       ])
+      if (sequence !== requestSequence.current) return
       setDeps(d)
       setFloats(f)
 
@@ -120,6 +127,7 @@ export default function Schedule() {
           fetchActivityEvm(projectId, dataDate).catch(() => [] as ActivityEvm[]),
           fetchProjectEvm(projectId, dataDate),
         ])
+        if (sequence !== requestSequence.current) return
         setEvm(e)
         setSummary(s)
       } else {
@@ -127,6 +135,7 @@ export default function Schedule() {
         setSummary(null)
       }
     } catch (err) {
+      if (sequence !== requestSequence.current) return
       toast.error('Could not load the schedule', { description: errText(err) })
       setActs([])
     }
@@ -134,7 +143,16 @@ export default function Schedule() {
 
   useEffect(() => {
     setActs(null)
+    setWork(null)
     void reload()
+    const refresh = () => { if (document.visibilityState === 'visible') void reload() }
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus',refresh)
+    return () => {
+      requestSequence.current++
+      window.clearInterval(timer)
+      window.removeEventListener('focus',refresh)
+    }
   }, [reload])
 
   const floatBy = useMemo(
@@ -398,7 +416,7 @@ export default function Schedule() {
       )}
 
       {forecastError && <p role="alert">Daily forecast unavailable · {forecastError}</p>}
-      {work && <ScheduleForecast key={projectId} report={work} project={projectId} manager={canEdit} reload={reload}/>}
+      {work && <ScheduleForecast today={todayIst()} key={projectId} report={work} project={projectId} manager={canEdit} reload={reload}/>}
       <Gantt
         acts={forecastActivities}
         floatBy={floatBy}

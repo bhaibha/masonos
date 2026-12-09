@@ -14,8 +14,9 @@ create table if not exists schedule_work.entries (
  task uuid primary key references public.tasks(id) on delete cascade,
  activity uuid not null references schedule_work.packages(activity) on delete cascade,
  slot integer not null, extra_days integer not null default 0 check(extra_days >= 0),
- root boolean not null, reason text
+ root boolean not null, reason text, adopted boolean not null default false
 );
+alter table schedule_work.entries add column if not exists adopted boolean not null default false;
 create unique index if not exists schedule_work_root on schedule_work.entries(activity,slot) where root;
 create index if not exists schedule_work_by_slot on schedule_work.entries(activity,slot);
 create index if not exists tasks_roll_parent on public.tasks(rolled_from) where rolled_from is not null;
@@ -48,10 +49,12 @@ begin
   for row in
    select a.id,a.name,a.code,a.phase,a.planned_start,a.planned_end,a.actual_start,a.actual_end,a.pct_complete,
      k.activity,k.original_start,k.original_finish,k.first_day,k.days,
-     coalesce(x.slip,0) slip,x.reason,x.team
+     coalesce(x.slip,0) slip,x.reason,x.team,x.remaining,case when a.planned_qty>0 then coalesce(a.qty_unit,'units') else 'day' end unit
    from public.schedule_activities a left join schedule_work.packages k on k.activity=a.id
    left join lateral (
     select max(e.extra_days) slip,
+      greatest(0,coalesce(sum(t.target_qty) filter(where e.root),0)
+        -coalesce(sum(case when t.status='done' then t.target_qty when t.status='partial' then t.done_qty else 0 end),0)) remaining,
       (array_agg(coalesce(e.reason,t.not_done_reason) order by t.planned_date desc,t.created_at desc)
        filter(where coalesce(e.reason,t.not_done_reason) is not null))[1] reason,
       string_agg(distinct coalesce(pr.full_name,t.trade),', ') team
@@ -73,7 +76,7 @@ begin
     'id',row.id,'name',row.name,'code',row.code,'phase',row.phase,'start',start_day,'finish',end_day,
     'work_start',greatest(row.first_day,predecessor_finish),'baseline_start',coalesce(row.original_start,row.planned_start),
     'baseline_finish',coalesce(row.original_finish,row.planned_end),'progress',row.pct_complete,
-    'tracked',row.activity is not null,'reason',row.reason,'team',row.team,'local_delay',row.slip));
+    'tracked',row.activity is not null,'reason',row.reason,'team',row.team,'local_delay',row.slip,'remaining_qty',row.remaining,'unit',row.unit));
    visit:=array_append(visit,row.id);
    project_finish:=greatest(project_finish,end_day);
   end loop;
@@ -229,6 +232,34 @@ create trigger schedule_daily_progress after update of status,done_qty on public
  for each row when (old.status is distinct from new.status or old.done_qty is distinct from new.done_qty)
  execute function schedule_work.after_progress();
 
+-- Daily reports own activity progress once the programme has been published.
+create or replace function schedule_work.guard_activity_progress() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if exists(select 1 from schedule_work.packages where activity=new.id and opening_pct<100) then
+  raise exception 'Record progress on the linked daily tasks.';
+ end if;
+ return new;
+end $$;
+drop trigger if exists schedule_guard_progress on public.schedule_activities;
+create trigger schedule_guard_progress before update of pct_complete,actual_start,actual_end on public.schedule_activities
+ for each row when (pg_trigger_depth()=0 and (old.pct_complete,old.actual_start,old.actual_end)
+ is distinct from (new.pct_complete,new.actual_start,new.actual_end)) execute function schedule_work.guard_activity_progress();
+
+-- Direct client date edits must use the same carry-forward operation as the task list.
+create or replace function schedule_work.guard_date() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if exists(select 1 from schedule_work.entries where task=old.id) then
+  raise exception 'Use Move remaining work to change a scheduled task date.';
+ end if;
+ return new;
+end $$;
+drop trigger if exists schedule_guard_date on public.tasks;
+create trigger schedule_guard_date before update of planned_date on public.tasks
+ for each row when (current_user='authenticated' and old.planned_date<>new.planned_date)
+ execute function schedule_work.guard_date();
+
 create or replace function public.approve_schedule_forecast(p_project uuid,p_expected jsonb,p_note text) returns void
 language plpgsql security definer set search_path='' as $$
 declare f jsonb;
@@ -261,7 +292,7 @@ create constraint trigger schedule_publish_daily after insert on public.schedule
 create or replace function schedule_work.remove_package() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if exists(select 1 from schedule_work.entries e join public.tasks t on t.id=e.task
-            where e.activity=old.id and (not e.root or t.status<>'pending')) then
+            where e.activity=old.id and (not e.root or e.adopted or t.status<>'pending')) then
   raise exception 'This activity has reported daily work. Retain its history and revise its forecast.';
  end if;
  with removed as (delete from schedule_work.entries where activity=old.id returning task)
@@ -297,6 +328,16 @@ end $$;
 revoke all on function public.assign_schedule_trade(uuid,uuid,text) from public,anon;
 grant execute on function public.assign_schedule_trade(uuid,uuid,text) to authenticated;
 
+create or replace function public.available_schedule_slots(p_project uuid,p_date date) returns setof uuid
+language sql stable security definer set search_path='' as $$
+ select t.id from public.tasks t join schedule_work.entries e on e.task=t.id
+ where public.is_member(p_project) and t.project_id=p_project and t.planned_date=p_date
+ and e.root and not e.adopted and t.status='pending'
+ and not exists(select 1 from public.tasks child where child.rolled_from=t.id)
+$$;
+revoke all on function public.available_schedule_slots(uuid,date) from public,anon;
+grant execute on function public.available_schedule_slots(uuid,date) to authenticated;
+
 -- Adopt an unreported instruction as one existing scheduled instalment.
 -- The scheduled target supplies the denominator and the duplicate placeholder is retired.
 create or replace function public.link_daily_instruction(p_project uuid,p_task uuid,p_slot_task uuid) returns void
@@ -307,13 +348,14 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(p_project::text,89));
  select * into strict t from public.tasks where id=p_task and project_id=p_project for update;
  select * into strict slot_task from public.tasks where id=p_slot_task and project_id=p_project for update;
- select * into strict e from schedule_work.entries where task=slot_task.id and root for update;
+ select * into e from schedule_work.entries where task=slot_task.id and root and not adopted for update;
+ if not found then raise exception 'This scheduled instruction is already assigned or unavailable.'; end if;
  if t.activity_id is not null or t.rolled_from is not null or t.status<>'pending' or slot_task.status<>'pending'
    or t.planned_date<>slot_task.planned_date or exists(select 1 from public.tasks where rolled_from in (p_task,p_slot_task))
  then raise exception 'Choose an unreported task and available scheduled instruction on the same date.'; end if;
  update public.tasks set activity_id=e.activity,target_qty=slot_task.target_qty,qty_unit=slot_task.qty_unit,
    trade=coalesce(trade,slot_task.trade),updated_at=now() where id=t.id;
- update schedule_work.entries set task=t.id where task=slot_task.id;
+ update schedule_work.entries set task=t.id,adopted=true where task=slot_task.id;
  delete from public.tasks where id=slot_task.id;
 end $$;
 revoke all on function public.link_daily_instruction(uuid,uuid,uuid) from public,anon;
@@ -326,7 +368,16 @@ declare k schedule_work.packages;
 begin
  select * into k from schedule_work.packages where activity=new.id;
  if not found then return null; end if;
- if exists(select 1 from schedule_work.entries e join public.tasks t on t.id=e.task where e.activity=new.id and (not e.root or t.status<>'pending')) then
+ if new.planned_end-new.planned_start=old.planned_end-old.planned_start and
+    (new.planned_qty,new.qty_unit) is not distinct from (old.planned_qty,old.qty_unit)
+    and new.planned_start<>old.planned_start and not exists(select 1 from schedule_work.entries e join public.tasks t on t.id=e.task
+      where e.activity=new.id and (not e.root or t.status<>'pending')) then
+  perform pg_advisory_xact_lock(hashtextextended(k.project::text,89));
+  update schedule_work.packages set first_day=first_day+(new.planned_start-old.planned_start) where activity=new.id;
+  perform schedule_work.align_days(k.project);
+  return null;
+ end if;
+ if exists(select 1 from schedule_work.entries e join public.tasks t on t.id=e.task where e.activity=new.id and (not e.root or e.adopted or t.status<>'pending')) then
   raise exception 'Daily work has started. Move the remaining work from the task list.';
  end if;
  perform pg_advisory_xact_lock(hashtextextended(k.project::text,89));

@@ -12,8 +12,8 @@ function latest(dates: string[]) {
   return dates.reduce((last, date) => date > last ? date : last, '')
 }
 
-export function ScheduleForecast({ report, project, manager, reload }: {
-  report: WorkReport; project: string; manager: boolean; reload: () => Promise<void>
+export function ScheduleForecast({ report, project, manager, reload, today }: {
+  today: string; report: WorkReport; project: string; manager: boolean; reload: () => Promise<void>
 }) {
   const [all, setAll] = useState(false)
   const [note, setNote] = useState('')
@@ -43,7 +43,7 @@ export function ScheduleForecast({ report, project, manager, reload }: {
       (await publishDailyWork(project))+' daily tasks published')}>Publish daily tasks</Button>}
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>Show all activities</label>
     {(all || delayed.length>0) && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead><tr>{['Activity','Original finish','Forecast finish','Float','Progress','Responsible team','Delay / recovery'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
+      <thead><tr>{['Activity','Original finish','Forecast finish','Float','Progress','Responsible team','Delay / recovery','Recovery rate'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
       <tbody>{(all ? rows : delayed).map(a=><tr key={a.id} className="border-t align-top">
         <td className="p-2">{a.code} · {a.name}</td><td className="p-2">{a.baseline_finish}</td><td className="p-2">{a.finish}</td>
         <td className="p-2">{a.float_days===0?'Critical':a.float_days+' days'}</td><td className="p-2">{a.progress}%</td>
@@ -54,6 +54,10 @@ export function ScheduleForecast({ report, project, manager, reload }: {
         {a.progress<100 && a.finish>a.baseline_finish && <p className="text-muted-foreground">{a.float_days>0
           ? 'Up to '+a.float_days+' more days fit before the project finish. Review independent work for the available crew.'
           : 'Review extra crew or split outstanding work with the site lead. Check predecessor handovers before overlapping trades.'}</p>}</td>
+        <td className="min-w-36 p-2">{a.progress<100 && a.finish>a.baseline_finish && a.remaining_qty>0 && approved[a.id]?.finish &&
+           approved[a.id].finish >= (a.start>today?a.start:today) &&
+           <span>{Number((a.remaining_qty /
+             (1+difference(approved[a.id].finish,a.start>today?a.start:today))).toFixed(2))} {a.unit}/day to meet the approved activity finish.</span>}</td>
       </tr>)}</tbody></table></div>}
     {approvedFinish && forecast>approvedFinish && <p className="text-sm">Recover {difference(forecast,approvedFinish)} calendar day(s) on the critical path to meet the approved finish.</p>}
     {report.history.length>0 && <details><summary>Approval history ({report.history.length})</summary>

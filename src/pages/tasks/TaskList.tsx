@@ -59,7 +59,7 @@ export default function TaskList() {
     void reload()
   }, [reload])
 
-  const availableSlots = (tasks ?? []).filter(t => t.activity_id && !t.rolled_from && !t.carried_to_date && t.status==='pending')
+  const availableSlots = (tasks ?? []).filter(t => t.available_schedule_slot)
   const incomplete =
     tasks?.filter((t) => t.status !== 'done' && !t.carried_to_date).length ?? 0
 
