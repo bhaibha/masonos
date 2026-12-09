@@ -943,3 +943,5 @@ An internal-app client role: one project, curated read-only surface plus approve
 
 - [x] Founder HR document register, branded letters and salary slips, signed uploads, and reviewed PDF email submission (migration 088, branch implementation).
 - [ ] Stage and accept the HR release, configure the verified sender and test delivery to an approved recipient.
+
+- [x] Implement daily tasks from the programme, tracked carry-forward, forecast dates and float, delay and crew review, recovery guidance, and founder/PM approval history. Migration 089 and the frontend roll out together.

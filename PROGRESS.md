@@ -5731,3 +5731,7 @@ The guard is convenience; that document is the proof. §1i is the one that matte
 - Email review submits the saved PDF to Resend as info@yourmasons.in. Configure the sender domain and the server-only RESEND_API_KEY, then deploy the send-hr-email function before enabling real delivery.
 - Migration 088 adds the founder register and gates the curated customer project on completion of enrolled MFA. Existing Sites HR records are separate; this branch does not import them.
 - Verification commands and the disposable two-project login test are in the HR checks workflow. Apply 088 to a staging database at 087 before a user acceptance test. No production migration or real mail delivery is part of this branch.
+
+## Daily work and schedule forecasts (089)
+
+Both programme generators publish one instruction per activity per calendar day. Existing programmes use Publish daily tasks. Rollover retains trade, assignee, visit and activity. Move remaining work records a reason. Dependencies, lag, forecast finish and total float feed the forecast dashboard. Original dates survive forecast approvals, which record the manager, date, note and activity snapshot. Projects with existing progress start their daily allocation from the remaining quantity. The dedicated CI job exercises the migration twice and checks the schedule and task flows. Run migration 089 before deploying the frontend.
