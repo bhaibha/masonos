@@ -49,6 +49,8 @@ import {
   SCHEDULE_TIGHT_BELOW,
   type ScheduleActivity,
 } from '@/lib/types'
+import { ScheduleForecast } from './ScheduleForecast'
+import { fetchWorkReport, type WorkReport } from '@/lib/queries/scheduleWork'
 import { cn } from '@/lib/utils'
 import { downloadXlsx, type XlsxCell, type XlsxSheet } from '@/lib/xlsx'
 import { useAuth } from '@/store/auth'
@@ -83,6 +85,8 @@ export default function Schedule() {
   const [evm, setEvm] = useState<ActivityEvm[]>([])
   const [summary, setSummary] = useState<ProjectEvm | null>(null)
 
+  const [work, setWork] = useState<WorkReport | null>(null)
+  const [forecastError, setForecastError] = useState('')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<ScheduleActivity | null>(null)
   const [linking, setLinking] = useState(false)
@@ -93,6 +97,13 @@ export default function Schedule() {
     try {
       const rows = await fetchActivities(projectId)
       setActs(rows)
+      try {
+        setWork(await fetchWorkReport(projectId))
+        setForecastError('')
+      } catch (error) {
+        setWork(null)
+        setForecastError(errText(error))
+      }
 
       const ids = rows.map((a) => a.id)
       const [d, f] = await Promise.all([
@@ -127,8 +138,11 @@ export default function Schedule() {
   }, [reload])
 
   const floatBy = useMemo(
-    () => new Map(floats.map((f) => [f.activity_id, f])),
-    [floats],
+    () => new Map(floats.map(f => {
+      const w = work?.activities[f.activity_id]
+      return [f.activity_id, w ? { ...f, total_float: w.float_days, is_critical: w.float_days === 0 } : f] as const
+    })),
+    [floats, work],
   )
   const evmBy = useMemo(
     () => new Map(evm.map((e) => [e.activity_id, e])),
@@ -172,6 +186,8 @@ export default function Schedule() {
         { header: 'Activity', type: 'text', width: 44 },
         { header: 'Planned start', type: 'date', width: 14 },
         { header: 'Planned finish', type: 'date', width: 14 },
+        { header: 'Forecast start', type: 'date', width: 14 },
+        { header: 'Forecast finish', type: 'date', width: 14 },
         { header: 'Days', type: 'int', width: 7 },
         { header: '% complete', type: 'percent', width: 11 },
         { header: 'Actual start', type: 'date', width: 14 },
@@ -208,6 +224,8 @@ export default function Schedule() {
           a.name,
           a.planned_start,
           a.planned_end,
+          work?.activities[a.id]?.start ?? a.planned_start,
+          work?.activities[a.id]?.finish ?? a.planned_end,
           days,
           a.pct_complete,
           a.actual_start,
@@ -375,8 +393,13 @@ export default function Schedule() {
         </p>
       )}
 
+      {forecastError && <p role="alert">Daily forecast unavailable · {forecastError}</p>}
+      {work && <ScheduleForecast key={projectId} report={work} project={projectId} manager={canEdit} reload={reload}/>}
       <Gantt
-        acts={acts}
+        acts={acts.map(a => {
+          const f = work?.activities[a.id]
+          return f ? { ...a, planned_start: f.start, planned_end: f.finish } : a
+        })}
         floatBy={floatBy}
         today={todayIst()}
         dataDate={showEvm ? dataDate : null}
@@ -467,7 +490,7 @@ export default function Schedule() {
           scrolls; grouped by phase and collapsed, it is a table of contents
           you can open at the bit you're working on. */}
       <PhaseList
-        acts={acts}
+        acts={acts.map(a => ({ ...a, daily_work_tracked: work?.activities[a.id]?.tracked }))}
         floatBy={floatBy}
         evmBy={evmBy}
         showEvm={showEvm}
@@ -1234,7 +1257,7 @@ function ActivityCard({
         {showEvm && e && ` · ${e.planned_pct}% planned by the data date`}
       </p>
 
-      {canProgress && (
+      {canProgress && !a.daily_work_tracked && (
         <div className="mt-3 flex items-center gap-2">
           <Input
             type="number"

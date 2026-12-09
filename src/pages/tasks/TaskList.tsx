@@ -16,6 +16,7 @@ import { ListSkeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { errText } from '@/lib/errText'
+import { moveDailyTask } from '@/lib/queries/scheduleWork'
 import { fetchTasks, rolloverTasks, updateTaskStatus } from '@/lib/queries/tasks'
 import {
   canWriteTasks,
@@ -59,7 +60,7 @@ export default function TaskList() {
   }, [reload])
 
   const incomplete =
-    tasks?.filter((t) => t.status !== 'done').length ?? 0
+    tasks?.filter((t) => t.status !== 'done' && !t.carried_to_date).length ?? 0
 
   async function onRollover() {
     if (!projectId) return
@@ -169,7 +170,9 @@ function TaskCard({
   role: UserRole | null
   onChanged: () => Promise<void>
 }) {
-  const [mode, setMode] = useState<'idle' | 'partial' | 'not_done'>('idle')
+  const [mode, setMode] = useState<'idle' | 'partial' | 'not_done' | 'move'>('idle')
+  const [moveDate, setMoveDate] = useState(addDays(task.planned_date, 1))
+  const [moveReason, setMoveReason] = useState('')
   const [doneQty, setDoneQty] = useState(
     task.done_qty === null ? '' : String(task.done_qty),
   )
@@ -264,7 +267,7 @@ function TaskCard({
         </p>
       )}
 
-      {canWrite && mode === 'idle' && (
+      {canWrite && !task.carried_to_date && mode === 'idle' && (
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Button
             variant={task.status === 'done' ? 'default' : 'outline'}
@@ -293,9 +296,23 @@ function TaskCard({
         </div>
       )}
 
+      {task.carried_to_date && <p className="mt-2 text-sm">Carried to {formatDayLabel(task.carried_to_date)}</p>}
+      {canWrite && !task.carried_to_date && task.status !== 'done' && mode==='idle' &&
+        <Button variant="ghost" onClick={()=>setMode('move')}>Move remaining work</Button>}
+      {mode==='move' && <form className="mt-2 space-y-2" onSubmit={async e=>{
+        e.preventDefault()
+        setBusy(true)
+        try { await moveDailyTask(task.project_id,task.id,moveDate,moveReason);setMode('idle');await onChanged() }
+        catch (err) { toast.error(errText(err)) } finally { setBusy(false) }
+      }}>
+        <Input type="date" aria-label="New work date" min={addDays(task.planned_date,1)} required value={moveDate} onChange={e=>setMoveDate(e.target.value)}/>
+        <Input aria-label="Delay reason" placeholder="Reason for moving this work" required value={moveReason} onChange={e=>setMoveReason(e.target.value)}/>
+        <Button disabled={busy || !moveReason.trim()}>Move task</Button>
+        <Button type="button" variant="ghost" onClick={()=>setMode('idle')}>Cancel</Button>
+      </form>}
       {/* A task has no downstream effect, so it's a real delete — unless it
           was rolled over, which fn_delete_record refuses and explains. */}
-      {mode === 'idle' && (
+      {mode === 'idle' && !task.activity_id && !task.carried_to_date && (
         <DeleteButton
           table="tasks"
           id={task.id}

@@ -1384,6 +1384,8 @@ export function canWriteTasks(role: UserRole | null): boolean {
 }
 
 export interface TaskRow {
+  activity_id?: string | null
+  carried_to_date?: string | null
   id: string
   project_id: string
   title: string
@@ -2986,6 +2988,7 @@ export function canRaiseNcr(role: UserRole | null): boolean {
 // ---------- Schedule + earned value (B1 / M02, migration 042) ----------
 
 export interface ScheduleActivity {
+  daily_work_tracked?: boolean
   id: string
   project_id: string
   code: string

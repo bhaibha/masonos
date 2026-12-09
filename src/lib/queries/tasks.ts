@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase'
 import type { NewTask, TaskRow, TaskStatus } from '@/lib/types'
 
 const COLUMNS =
-  'id, project_id, title, trade, work_area, planned_date, target_qty, qty_unit, status, done_qty, not_done_reason, rolled_from, priority, assigned_to'
+  'id, project_id, title, trade, work_area, planned_date, target_qty, qty_unit, status, done_qty, not_done_reason, rolled_from, activity_id, priority, assigned_to'
 
 type RawTask = Omit<TaskRow, 'rolled_from_date'>
 
@@ -48,8 +48,16 @@ export async function fetchTasks(
     }
   }
 
+  const childDates = new Map<string,string>()
+  if (rows.length) {
+    const { data: children, error: childError } = await supabase.from('tasks')
+      .select('rolled_from,planned_date').in('rolled_from', rows.map(r=>r.id))
+    if (childError) throw childError
+    for (const child of children ?? []) childDates.set(child.rolled_from as string,child.planned_date as string)
+  }
   return rows.map((r) => ({
     ...r,
+    carried_to_date: childDates.get(r.id) ?? null,
     rolled_from_date: r.rolled_from
       ? (parentDates.get(r.rolled_from) ?? null)
       : null,
